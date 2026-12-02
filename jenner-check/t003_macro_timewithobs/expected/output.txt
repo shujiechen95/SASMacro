@@ -1,0 +1,9 @@
+                                                   The Jenner System             08:44 Wednesday, December 2, 2026     1
+
+                                                                  rfa_
+                                                 Obs    daysup     id
+
+                                                  1      260.0      1
+                                                  2      365.0      2
+                                                  3      137.5      3
+

@@ -1,0 +1,14 @@
+{
+  "_captured_at": "2026-12-02T08:45:20.614713Z",
+  "_captured_run_id": "r_dea4afb9bb0042c0bba09cf91f15f428",
+  "status": "ok",
+  "exit_code": 1,
+  "log_contains": [
+    "NOTE: The data set WORK.COHORT has 20 observations and 5 variables.",
+    "NOTE: PROC PRINT completed"
+  ],
+  "log_does_not_contain": [
+    "ERROR:",
+    "[JENNER-ERROR"
+  ]
+}

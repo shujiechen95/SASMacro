@@ -1,0 +1,7 @@
+{
+  "bundle": "t004_macro_logittest",
+  "source_file": "SAS_Macro_for_descriptive_table.sas",
+  "source_blob_sha": "3e806a108e72e7fde88313384864216972e31ac9",
+  "source_commit": "00cc8e8aef2bd3bba85f0aa740c789f08a3f127b",
+  "notes": "%outputtest dispatching to %logittest (PROC LOGISTIC per subgroup) called on 60 mock rows; macro definitions byte-identical to upstream."
+}

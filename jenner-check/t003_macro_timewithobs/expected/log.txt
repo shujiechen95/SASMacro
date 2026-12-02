@@ -1,0 +1,354 @@
+1          options obs=100; /* cap input rows for the captured run */
+NOTE: Option OBS changed to 100.
+2
+3          /*SAS programmer: Shujie Chen*/
+4          /*Date:OCT2019-FEB2020*/
+5          /*Task: macro for defining HIV related variavles; create tables; create figures*/
+6
+7
+8
+9          /*Part I: definition for ICDcode-related diseases/ retention in care/ percent days with ...*/
+10         /*define macro: make and sort the reference ICD code dataset*/
+11         PROC OPTIONS OPTION=MACRO;
+12         RUN;
+NOTE: PROC OPTIONS option=MACRO
+
+
+Jenner System Options
+
+NOTE: PROC OPTIONS: 0 option(s) displayed
+WARNING: PROC OPTIONS: 'MACRO' is not a system option Jenner reports; it is omitted from the listing.
+13         /*create binary diseases related variables*/
+14         /*diag: input data with sorted icd code
+15         diagname: input reference icd cod list
+16         disease_name: name of output data
+17         colname: variable in the icd code list*/
+18         %macro timedisease(diag,diagname,disease_name,colname);
+19         /*delete the decimal point of the ICD code in the reference file(the ICD code in our original database has no decimal point)*/
+20         data diagname;
+21         	set &diagname.;
+22         run;
+23         proc sort data = diagname;by code diag;run;
+24         data diag;
+25         	set &diag.;
+26         run;
+27         proc sql;
+28         	create table long&disease_name. as select *
+29         	from diag inner join diagname
+30         	on diag.diag like trim(diagname.diag) and diag.code=diagname.code;
+31         quit;
+32         /*to get binary diseases related variables*/
+33         proc sort data = long&disease_name. out = long&disease_name. nodupkey;by rfa_id time &colname.;run;/*longitudinal; sort by time (visit_id)*/
+34         proc sort data = long&disease_name. out = uni&disease_name. nodupkey;by rfa_id &colname.;run;/*unique disease; keep the first time*/
+35         proc transpose data = uni&disease_name. out = uni2&disease_name.;
+36         	by rfa_id;
+37         	id &colname.;
+38         	var time;
+39         run;
+40         data &disease_name.;
+41         	set uni2&disease_name.;
+42         	array c{*} _numeric_;
+43         	do i = 2 to dim(c);
+44             	if c{i} ne . then c{i} = 1;else c{i} = 0;
+45         	end;
+46         	drop i _name_;
+47         run;
+48         %mend;
+49
+50         %macro timediseasepart(diag,diagname,disease_name,colname);
+51         /*delete the decimal point of the ICD code in the reference file(the ICD code in our original database has no decimal point)*/
+52         data diagname;
+53         	set &diagname.;
+54         run;
+55         proc sort data = diagname;by code diag;run;
+56         data diag;
+57         	set &diag.;
+58         run;
+59         proc sql;
+60         	create table long&disease_name. as select *
+61         	from diag inner join diagname
+62         	on diag.diag like trim(diagname.diag) and diag.code=diagname.code;
+63         quit;
+64         %mend;
+65
+66         %macro timedisease0(diag,diagname,disease_name,colname);
+67         /*delete the decimal point of the ICD code in the reference file(the ICD code in our original database has no decimal point)*/
+68         data diagname;
+69         	set &diagname.;
+70         run;
+71         data diagname1;
+72         	set diagname;
+73         	where ICD10_code ne '';
+74         run;
+75         proc sort data = diagname1;by ICD10_code;run;
+76         proc sql;
+77         	create table diagnameicd9 as select count(ICD10_code) as n, ICD10_code from diagname1 group by ICD10_code;
+78         run;
+79         /*call macro: create the reference dataset for ICD9 code and ICD10 code */
+80         %ref_ICD_code(ref_ICD9code,ICD9_Code,&colname.); /*for ICD9*/
+81         %ref_ICD_code(ref_ICD10code,ICD10_Code,&colname.); /*for ICD10*/
+82         data diag;
+83         	set &diag.;
+84         run;
+85         proc sql;
+86         	create table diagname9 as select *
+87         	from diag inner join ref_ICD9code
+88         	on diag.diag like catt(ref_ICD9code.icd9_code,"%");
+89         run;
+90         proc sql;
+91         	create table diagname10 as select *
+92         	from diag inner join ref_ICD10code
+93         	on diag.diag like catt(ref_ICD10code.icd10_code,"%");
+94         run;
+95         data long&disease_name.;set diagname9 diagname10;run;
+96         /*to get binary diseases related variables*/
+97         proc sort data = long&disease_name. out = long&disease_name. nodupkey;by rfa_id time &colname.;run;/*longitudinal; sort by time (visit_id)*/
+98         proc sort data = long&disease_name. out = uni&disease_name. nodupkey;by rfa_id &colname.;run;/*unique disease; keep the first time*/
+99         proc transpose data = uni&disease_name. out = uni2&disease_name.;
+100        	by rfa_id;
+101        	id &colname.;
+102        	var time;
+103        run;
+104        data &disease_name.;
+105        	set uni2&disease_name.;
+106        	array c{*} _numeric_;
+107        	do i = 2 to dim(c);
+108            	if c{i} ne . then c{i} = 1;else c{i} = 0;
+109        	end;
+110        	drop i _name_;
+111        run;
+112        %mend;
+113
+114
+115
+116        /*retention in care by follow-up year*/
+117        %macro incare(tests,out,endyr,endmth);
+118        data labyr;
+119        	set &tests.(in=a where=(test in ('CD4#', 'VL') and time_dxdate_testdate>0)) ;
+120        	by rfa_id;
+121        	month = input(put(input(catt(substr(TESTDATE,1,4),'1960'),monyy.),month.),2.);/*grasp month of test*/
+122        	if input(substr(TESTDATE,5,2),8.)>22 then year = input(substr(TESTDATE,5,2),8.)-100;
+123        		else year = input(substr(TESTDATE,5,2),8.);/*grasp year of test*/
+124        	remonth = year*12+month;/*define remonth as the months after JAN01 2000*/
+125        run;
+126        /*select first visit date (linkage date) and last visit date for each patient*/
+127        proc sql;
+128        	create table range1 as select min(remonth) as minmth, max(remonth) as maxmth, RFA_ID
+129        		from labyr group by RFA_ID;
+130        quit;
+131        run;/*9721 patients have tests*/
+132        data deathyr;
+133        	merge range1(in=a keep = rfa_id minmth) cases(in=b keep=rfa_id death_hars);
+134        	by rfa_id;
+135        	if a;
+136        	if death_hars ne '' then do;
+137        		dmonth = input(substr(death_hars,5,2),8.);
+138        		if input(substr(death_hars,3,2),8.)>22 then dyear = input(substr(death_hars,3,2),8.)-100;
+139        			else dyear = input(substr(death_hars,3,2),8.);
+140        	end;
+141        	else do;
+142        		dmonth = &endmth.;
+143        		dyear = &endyr.;
+144        	end;
+145        	dremonth = dyear*12+dmonth;
+146        	dgapmth = dremonth - minmth;
+147        	longyr = ceil(dgapmth/12);
+148        	keep rfa_id longyr;
+149        run;
+150        proc sql;
+151        	create table maxlongyr as select max(longyr) as maxlongyr from deathyr;
+152        run;
+153        data maxlongyear;
+154        	set maxlongyr;
+155        	do yr = 1 to maxlongyr;
+156        		output;
+157        	end;
+158        	drop maxlongyr;
+159        run;
+160        proc sql;
+161        	create table deathyr1 as select * from deathyr right join maxlongyear
+162        	on deathyr.longyr>=maxlongyear.yr;
+163        run;
+164        /*merge 'range1' and 'labyr' to get gap month between linkage date and test date for these patients*/
+165        data range2;
+166        	merge labyr(in=a) range1(in=b);
+167        	by rfa_id;
+168        	gapmth = remonth - minmth;
+169        	yr = ceil(gapmth/12);
+170        	if yr = 0 then yr = 1;
+171        run;
+172        proc sql;
+173        	create table range4 as select min(gapmth) as minmthyr, max(gapmth) as maxmthyr, yr, RFA_ID
+174        		from range2 group by yr, RFA_ID;
+175        quit;
+176        run;
+177        /*define whether in care or not in each year*/
+178        data incyr;
+179        	set range4;
+180        	if maxmthyr - minmthyr >= 3 then incare = 1;
+181        	else incare = 0;
+182        run;
+183        proc sort data = incyr;by rfa_id;run;
+184        data &out.;
+185        	merge incyr(in=a) deathyr1(in=b);
+186        	by rfa_id yr;
+187        	if b;
+188        	if incare = . then incare = 0;
+189        	if yr = longyr and incare = 0 then delete;
+190        run;
+191        %mend;
+192
+193
+194
+195        /*calculate days with observed definition like suppression/with low CD4 count*/
+196        %macro timewithobs(indata,outdata,id,obsvar,seq,time,endata,entime);
+197        data sup2;
+198        	set &indata.;
+199        	&seq. = &seq.-1;
+200        	l2 = &TIME.;
+201        	keep &id. &seq. l2;
+202        run;
+203        data sup3;
+204        	set &indata.;
+205        	&seq. = &seq.+1;
+206        	l0 = &TIME.;
+207        	keep &id. &seq. l0;
+208        run;
+209        data lsup;
+210        	merge &indata.(in=a) sup2(in=b) sup3(in=c);
+211        	by &id. &seq.;
+212        	if a;
+213        run;
+214        data lsup;
+215        	merge lsup(in=a) &endata.(in=b);
+216        	by &id.;
+217        	if a;
+218        	l1 = &TIME.;
+219        	if l0 = . then l0 = 0;
+220        	if l2 = . and l1 <= &entime. then l2 = &entime.;
+221        		else if l2 = . and l1 > &entime. then l2 = l1;
+222        run;
+223        /*calculate days with suppression*/
+224        data tlsup;
+225        	set lsup;
+226        	where &obsvar. = 1;
+227        	tsup = (l2-l0)/2;
+228        run;
+229        proc sql;
+230        	create table &outdata. as select sum(tsup) as &outdata., &id. from tlsup group by &id.;
+231        run;
+232        %mend;
+233
+234
+235        /*fill missing as 0 for binary variable*/
+236        %macro nomiss(missdata);
+237        %local count var;
+238        %let count = 1;
+239        %do %while(%scan(&misslist,&count," ") ne %str());
+240        	%let var = %scan(&misslist,&count," ");
+241        	%let count = %eval(&count+1);
+242        	data &missdata.;
+243        		set &missdata.;
+244        		if &var. = . then &var. = 0;
+245        	run;
+246        %end;
+247        %mend;
+248
+249
+250        /* ---- caller: mock lab series, obsvar=1 marks visits with viral suppression ---- */
+251        data labs;
+252        	input rfa_id seq days sup;
+253        	datalines;
+264        ;
+265        run;
+NOTE: DATA WORK.LABS
+
+NOTE: Processing inline DATALINES (10 lines)
+
+NOTE: The data set WORK.LABS has 10 observations and 4 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+266        data enddata;
+267        	input rfa_id endtime;
+268        	datalines;
+272        ;
+273        run;
+NOTE: DATA WORK.ENDDATA
+
+NOTE: Processing inline DATALINES (3 lines)
+
+NOTE: The data set WORK.ENDDATA has 3 observations and 2 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+274        proc sort data=labs; by rfa_id seq; run;
+NOTE: PROC SORT data=WORK.LABS
+
+NOTE: There were 10 observations read from the data set WORK.LABS.
+NOTE: The data set WORK.LABS has 10 observations and 4 variables.
+NOTE: PROC SORT statement used.
+275        proc sort data=enddata; by rfa_id; run;
+NOTE: PROC SORT data=WORK.ENDDATA
+
+NOTE: There were 3 observations read from the data set WORK.ENDDATA.
+NOTE: The data set WORK.ENDDATA has 3 observations and 2 variables.
+NOTE: PROC SORT statement used.
+276        %timewithobs(labs,daysup,rfa_id,sup,seq,days,enddata,endtime);
+NOTE: DATA WORK.SUP2
+
+
+NOTE: There were 10 observations read from the data set WORK.LABS.
+NOTE: The data set WORK.SUP2 has 10 observations and 3 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: DATA WORK.SUP3
+
+
+NOTE: There were 10 observations read from the data set WORK.LABS.
+NOTE: The data set WORK.SUP3 has 10 observations and 3 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: DATA WORK.LSUP
+
+
+NOTE: There were 10 observations read from the data set WORK.LABS.
+NOTE: There were 10 observations read from the data set WORK.SUP2.
+NOTE: There were 10 observations read from the data set WORK.SUP3.
+NOTE: The data set WORK.LSUP has 10 observations and 6 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: DATA WORK.LSUP
+
+
+NOTE: There were 10 observations read from the data set WORK.LSUP.
+NOTE: There were 3 observations read from the data set WORK.ENDDATA.
+NOTE: The data set WORK.LSUP has 10 observations and 8 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: DATA WORK.TLSUP
+
+
+NOTE: There were 6 observations read from the data set WORK.LSUP.
+      WHERE sup=1;
+NOTE: The data set WORK.TLSUP has 6 observations and 9 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC SQL 
+
+NOTE: Table WORK.DAYSUP created, with 3 rows and 2 columns.
+NOTE: PROC SQL statement used.
+277        proc print data=daysup; run;
+NOTE: PROC PRINT data=WORK.DAYSUP
+
+NOTE: PROC PRINT completed: 3 observations printed, 2 variables
+
+NOTE: There were 3 observations read from the data set WORK.DAYSUP.
+NOTE: PROC PRINT elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds

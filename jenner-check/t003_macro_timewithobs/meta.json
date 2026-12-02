@@ -1,0 +1,7 @@
+{
+  "bundle": "t003_macro_timewithobs",
+  "source_file": "SAS_Macro_for_several_HIV_variables.sas",
+  "source_blob_sha": "1edbb537343c50326f6ca3f4923e450cd98d09d4",
+  "source_commit": "00cc8e8aef2bd3bba85f0aa740c789f08a3f127b",
+  "notes": "%timewithobs (days with an observed state, e.g. suppression) called on a 10-row mock lab series; macro definitions byte-identical to upstream."
+}

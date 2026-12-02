@@ -1,0 +1,171 @@
+                                                   The Jenner System             08:45 Wednesday, December 2, 2026     1
+
+                                                 The LOGISTIC Procedure
+                                                   Model Information             
+
+                                      Data Set                   WORK.VISITS     
+                                      Response Variable          outcome         
+                                      Number of Response Levels  2               
+                                      Model                      binary logit    
+                                      Optimization Technique     Fisher's scoring
+
+                                         Number of Observations Read        30
+                                         Number of Observations Used        30
+
+                                                    Response Profile            
+                                           Probability modeled is outcome='1'   
+
+                                        Ordered Value  outcome   Total Frequency
+                                        -------------  --------  ---------------
+                                                    1  0                      16
+                                                    2  1                      14
+
+                                                Class Level Information            
+
+                                                                  Design Variables
+                                     Class      Value                              
+                                     ---------  ---------------  --------  --------
+                                     postcovid  during COVID-19         1         0
+                                                before COVID-19         0         1
+
+                                               Model Convergence Status           
+
+                                     Convergence criterion (GCONV=1E-8) satisfied.
+
+                                                 Model Fit Statistics                
+
+                                  Criterion  Intercept Only  Intercept and Covariates
+                                  ---------  --------------  ------------------------
+                                  AIC                43.455                    44.632
+                                  SC                 44.857                    48.836
+                                  -2 Log L           41.455                    38.632
+
+                                         Testing Global Null Hypothesis: BETA=0      
+
+                                   Test              Chi-Square        DF  Pr > ChiSq
+                                   ----------------  ----------  --------  ----------
+                                   Likelihood Ratio      2.8232         2      0.2438
+                                   Score                 2.7455         2      0.2534
+                                   Wald                  2.5904         2      0.2738
+
+                                               Type 3 Analysis of Effects           
+
+                                    Effect           DF  Wald Chi-Square  Pr > ChiSq
+                                    ---------  --------  ---------------  ----------
+                                    postcovid         1           2.1254      0.1449
+                                    yr                1           0.6400      0.4237
+
+                                       Analysis of Maximum Likelihood Estimates                          
+
+              Parameter                         DF  Estimate  Standard Error  Wald Chi-Square  Pr > ChiSq
+              ---------  ---------------  --------  --------  --------------  ---------------  ----------
+              Intercept                          1     442.0           553.4           0.6380      0.4244
+              postcovid  during COVID-19         1    1.1242          0.7711           2.1254      0.1449
+              postcovid  before COVID-19         0         0               .                .           .
+              yr                                 1   -0.2194          0.2742           0.6400      0.4237
+
+                                                  Odds Ratio Estimates                                  
+
+                                                                              95% Wald Confidence Limits
+                Effect                                        Point Estimate                            
+                --------------------------------------------  --------------  ------------  ------------
+                postcovid during COVID-19 vs before COVID-19           3.078         0.679        13.951
+                yr                                                     0.803         0.469         1.375
+
+                             Association of Predicted Probabilities and Observed Responses
+
+                             Percent Concordant      64.3  Somers' D     0.348
+                             Percent Discordant      29.5  Gamma         0.371
+                             Percent Tied             6.2  Tau-a         0.179
+                             Pairs                    224  c             0.674
+
+                                                   The Jenner System             08:45 Wednesday, December 2, 2026     2
+
+                                                 The LOGISTIC Procedure
+                                                   Model Information             
+
+                                      Data Set                   WORK.VISITS     
+                                      Response Variable          outcome         
+                                      Number of Response Levels  2               
+                                      Model                      binary logit    
+                                      Optimization Technique     Fisher's scoring
+
+                                         Number of Observations Read        30
+                                         Number of Observations Used        30
+
+                                                    Response Profile            
+                                           Probability modeled is outcome='1'   
+
+                                        Ordered Value  outcome   Total Frequency
+                                        -------------  --------  ---------------
+                                                    1  0                      18
+                                                    2  1                      12
+
+                                                Class Level Information            
+
+                                                                  Design Variables
+                                     Class      Value                              
+                                     ---------  ---------------  --------  --------
+                                     postcovid  during COVID-19         1         0
+                                                before COVID-19         0         1
+
+                                               Model Convergence Status           
+
+                                     Convergence criterion (GCONV=1E-8) satisfied.
+
+                                                 Model Fit Statistics                
+
+                                  Criterion  Intercept Only  Intercept and Covariates
+                                  ---------  --------------  ------------------------
+                                  AIC                42.381                    44.021
+                                  SC                 43.782                    48.224
+                                  -2 Log L           40.381                    38.021
+
+                                         Testing Global Null Hypothesis: BETA=0      
+
+                                   Test              Chi-Square        DF  Pr > ChiSq
+                                   ----------------  ----------  --------  ----------
+                                   Likelihood Ratio      2.3601         2      0.3073
+                                   Score                 2.2917         2      0.3180
+                                   Wald                  2.1586         2      0.3398
+
+                                               Type 3 Analysis of Effects           
+
+                                    Effect           DF  Wald Chi-Square  Pr > ChiSq
+                                    ---------  --------  ---------------  ----------
+                                    postcovid         1           0.5843      0.4446
+                                    yr                1           1.7021      0.1920
+
+                                       Analysis of Maximum Likelihood Estimates                          
+
+              Parameter                         DF  Estimate  Standard Error  Wald Chi-Square  Pr > ChiSq
+              ---------  ---------------  --------  --------  --------------  ---------------  ----------
+              Intercept                          1     740.9           568.4           1.6991      0.1924
+              postcovid  during COVID-19         1    0.5952          0.7787           0.5843      0.4446
+              postcovid  before COVID-19         0         0               .                .           .
+              yr                                 1   -0.3675          0.2817           1.7021      0.1920
+
+                                                  Odds Ratio Estimates                                  
+
+                                                                              95% Wald Confidence Limits
+                Effect                                        Point Estimate                            
+                --------------------------------------------  --------------  ------------  ------------
+                postcovid during COVID-19 vs before COVID-19           1.813         0.394         8.343
+                yr                                                     0.692         0.399         1.203
+
+                             Association of Predicted Probabilities and Observed Responses
+
+                             Percent Concordant      63.9  Somers' D     0.333
+                             Percent Discordant      30.6  Gamma         0.353
+                             Percent Tied             5.6  Tau-a         0.166
+                             Pairs                    216  c             0.667
+
+                                                   The Jenner System             08:45 Wednesday, December 2, 2026     3
+
+                                      Obs    est                     p          _
+
+                                       1                                        .
+                                       2                                        .
+                                       3     3.078 (0.679,13.951)     0.1449    .
+                                       4     1.813 (0.394,8.343)      0.4446    .
+

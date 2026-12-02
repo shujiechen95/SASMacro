@@ -1,0 +1,7 @@
+{
+  "bundle": "t002_macro_descriptive_table1",
+  "source_file": "SAS_Macro_for_descriptive_table1.sas",
+  "source_blob_sha": "4bf4c37bc888d703b0b3e899e6d3eb6c519fd70b",
+  "source_commit": "00cc8e8aef2bd3bba85f0aa740c789f08a3f127b",
+  "notes": "%output and %outputnum from the table1 variant called on a 20-row mock cohort; macro definitions byte-identical to upstream."
+}

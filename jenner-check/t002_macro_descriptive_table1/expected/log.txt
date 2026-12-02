@@ -1,0 +1,561 @@
+1          options obs=100; /* cap input rows for the captured run */
+NOTE: Option OBS changed to 100.
+2
+3          /*Part I: create frequency tables*/
+4          /*for col-variables who have level = (0,1,...)!!!!!*/
+5          /*indata: name of input dataset;
+6          outcome: name of col-variable;
+7          nfreql: # of levels of col-variables;
+8          outdata: name of output dataset*/
+9          %macro output(indata,outcome,nfreql,outdata);
+10         ods output onewayfreqs = freq;
+11         proc freq data = &indata.;table &outcome.;run;
+12         data freq;
+13         	set freq;
+14         	tmpv = &outcome.+1;
+15         	length &outcome.t $20.;
+16         	&outcome.t = cats(vname(&outcome.),tmpv);
+17         	drop &outcome.;
+18         run;
+19
+20         /*get overall #*/
+21         data freq;
+22         	set freq;
+23         	&outcome. = &outcome.t;
+24         	length freq1 pct1 $40.;
+25         	freq1 = compress(put(frequency,nlnum32.0));
+26         	pct1 = compress(cats(put(percent,6.2),"%"));
+27         run;
+28         proc transpose data = freq(keep=freq1 pct1 &outcome.) out = freq1;
+29         	id &outcome.;
+30         	var freq1 pct1;
+31         run;
+32         data &outdata.;
+33         	retain characteristic overall &outcome.1-&outcome.&nfreql.;
+34         	set freq1;
+35         	length characteristic overall $40.;
+36         	characteristic = "";
+37         	array c &outcome.1-&outcome.&nfreql.;
+38         	overall0 = 0;
+39         	%do i = 1 %to &nfreql.;
+40         		overall0 = overall0 + input(c[&i.],comma10.);
+41         	%end;
+42         	overall = put(overall0,nlnum32.0);
+43         /*	if at the line with percent, then let overall be empty. i.e. not need to report percent for overall*/
+44         	if find(&outcome.1, "%", "i") ge 1 then overall = "";
+45         	keep characteristic overall &outcome.1-&outcome.&nfreql.;
+46         run;
+47
+48         %local count var cvar;
+49         %let count = 1;
+50         %do %while(%scan(&charlist,&count," ") ne %str());
+51         	%let var = %scan(&charlist,&count," ");
+52         	%let count = %eval(&count+1);
+53         %compcrossfreq(&indata.,&var.,&nfreql.,&outcome.,&outdata.);
+54         %end;
+55         %mend;
+56         /*indata: name of input dataset;
+57         varlevel: name of row-variable;
+58         nfreql: # of levels of col-variables;
+59         varfreq: name of col-variables;
+60         outdata: name of output dataset*/
+61         %macro compcrossfreq(indata,varlevel,nfreql,varfreq,outdata);
+62         /*data out;*/
+63         /*run;*/
+64         ods output CrossTabFreqs = freq chisq=chisq;
+65         proc freq data = &indata.;
+66         	table &varlevel.*&varfreq./chisq;
+67         run;
+68         data out;
+69         retain characteristic;
+70         	set chisq;
+71         	where statistic = 'Chi-Square';
+72         	pvalue&varfreq.=vvalue(prob);
+73         	length characteristic $40.;
+74         	characteristic = vname(&varlevel.);
+75         	keep characteristic pvalue&varfreq.;
+76         run;
+77         data output0;
+78         	set freq;
+79         	retain characteristic overall;
+80         	length characteristic overall $40.;
+81         	where &varlevel. ne . and &varfreq. = .;
+82         	overall = put(frequency,nlnum32.0)||' ('||compress(put(percent,6.2))||')';
+83         	characteristic=vvalue(&varlevel.);
+84         	keep overall characteristic;
+85         run;
+86         %do i = 1 %to &nfreql.;
+87         %let j = &i.-1;
+88         data output&i.;
+89         	set freq;
+90         	retain characteristic &varfreq.&i.;
+91         	length characteristic &varfreq.&i. $40.;
+92         	where &varlevel. ne . and &varfreq. = &j.;
+93         	&varfreq.&i. = put(frequency,nlnum32.0)||' ('||compress(put(colpercent,6.2))||')';
+94         	characteristic=vvalue(&varlevel.);
+95         	keep &varfreq.&i. characteristic;
+96         run;
+97         %end;
+98         data output;
+99         	merge output0 output1-output&nfreql.;
+100        run;
+101        data output;
+102        	set out output;
+103        /*	if characteristic = '' then characteristic = vname(&varlevel.);*/
+104        run;
+105        data &outdata.;
+106        	retain characteristic overall &varfreq.1-&varfreq.&nfreql. pvalue&varfreq.;
+107        	set &outdata. output;
+108        	keep characteristic overall &varfreq.1-&varfreq.&nfreql. pvalue&varfreq.;
+109        	if characteristic = '' and &varfreq.1 = '' then delete;
+110        run;
+111        %mend;
+112
+113        /*Part II: create mean (std) tables*/
+114        /*for col-variables who have level = (0,1,...)*/
+115        /*input:
+116        indata: name of input dataset;
+117        varfreq: name of col-variable;
+118        nfreql: # of levels of col-variables;
+119        varnum: name of the numeric variable whose mean (std) we want;
+120        outdata: name of output dataset*/
+121        /*output:
+122        0 column: name and levels of characteristics;
+123        1st column: overall;
+124        2nd column: level 0 (usually "No") of column variable;
+125        3rd column: level 1 (usually "Yes") of column variable*/
+126        %macro outputnum(indata,nfreql,varfreq,varnum,outdata);
+127        data &outdata.;
+128        run;
+129        %local count var cvar;
+130        %let count = 1;
+131        %do %while(%scan(&charlist,&count," ") ne %str());
+132        	%let var = %scan(&charlist,&count," ");
+133        	%let count = %eval(&count+1);
+134        %compcrossmean(&indata.,&var.,&nfreql.,&varfreq.,&varnum.,&outdata.);
+135        %end;
+136        %mend;
+137        /*indata: name of input dataset;
+138        varlevel: name of row-variable;
+139        nfreql: # of levels of col-variables;
+140        varfreq: name of col-variables;
+141        varnum: name of the numeric variable whose mean (std) we want;
+142        outdata: name of output dataset*/
+143        %macro compcrossmean(indata,varlevel,nfreql,varfreq,varnum,outdata);
+144        data out;
+145        run;
+146        ods output summary = tab1_0;
+147        proc means data = &indata. mean std;var &varnum.;class &varlevel.;run;
+148        data output0;
+149        	retain characteristic msd;
+150        	set tab1_0;
+151        	characteristic = vvalue(&varlevel.);
+152        	length msd $30.;
+153        	msd = compress(put(&varnum._mean,6.2))||" ("||compress(put(&varnum._stddev,6.2))||")";
+154        	keep characteristic msd;
+155        run;
+156        %do i = 1 %to &nfreql.;
+157        %let j = &i.-1;
+158        ods output summary = tab1_0;
+159        proc means data = &indata.(where=(&varfreq.=&j.)) mean std;var &varnum.;class &varlevel.;run;
+160        data output&i.;
+161        	retain characteristic msd&i.;
+162        	set tab1_0;
+163        	characteristic = vvalue(&varlevel.);
+164        	length msd $30.;
+165        	msd&i. = compress(put(&varnum._mean,6.2))||" ("||compress(put(&varnum._stddev,6.2))||")";
+166        	keep characteristic msd&i.;
+167        run;
+168        %end;
+169        data output;
+170        	merge output0 output1-output&nfreql.;
+171        run;
+172        data output;
+173        	set out output;
+174        	if characteristic = '' then characteristic = vname(&varlevel.);
+175        run;
+176        data &outdata.;
+177        	set &outdata. output;
+178        	if characteristic = '' then delete;
+179        	keep characteristic msd msd1-msd&nfreql.;
+180        run;
+181        %mend;
+182
+183
+184
+185
+186        /*fill missing as 0 for binary variable*/
+187        %macro nomiss(missdata);
+188        %local count var;
+189        %let count = 1;
+190        %do %while(%scan(&misslist,&count," ") ne %str());
+191        	%let var = %scan(&misslist,&count," ");
+192        	%let count = %eval(&count+1);
+193        	data &missdata.;
+194        		set &missdata.;
+195        		if &var. = . then &var. = 0;
+196        	run;
+197        %end;
+198        %mend;
+199
+200
+201        /* ---- caller: small mock cohort, binary column variable "hiv" (0/1) ---- */
+202        data cohort;
+203        	input id sex smoke hiv age;
+204        	datalines;
+225        ;
+226        run;
+NOTE: DATA WORK.COHORT
+
+NOTE: Processing inline DATALINES (20 lines)
+
+NOTE: The data set WORK.COHORT has 20 observations and 5 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+227
+228        %let charlist = sex smoke;
+229        %output(cohort,hiv,2,freqtab);
+NOTE: ODS OUTPUT: ONEWAYFREQS -> WORK.FREQ
+NOTE: PROC FREQ
+NOTE: PROC FREQ statement used.
+NOTE: DATA WORK.FREQ
+
+
+NOTE: There were 2 observations read from the data set WORK.FREQ.
+NOTE: The data set WORK.FREQ has 2 observations and 8 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: DATA WORK.FREQ
+
+
+NOTE: There were 2 observations read from the data set WORK.FREQ.
+NOTE: The data set WORK.FREQ has 2 observations and 11 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC TRANSPOSE data=WORK.FREQ
+
+NOTE: The data set WORK.FREQ1 has 2 observations and 3 variables.
+NOTE: DATA WORK.FREQTAB
+
+
+NOTE: There were 2 observations read from the data set WORK.FREQ1.
+NOTE: The data set WORK.FREQTAB has 2 observations and 4 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: ODS OUTPUT: CROSSTABFREQS -> WORK.FREQ
+NOTE: ODS OUTPUT: CHISQ -> WORK.CHISQ
+NOTE: PROC FREQ
+NOTE: PROC FREQ statement used.
+NOTE: DATA WORK.OUT
+
+NOTE: Variable sex is uninitialized.
+
+NOTE: There were 1 observations read from the data set WORK.CHISQ.
+      WHERE statistic='Chi-Square';
+NOTE: The data set WORK.OUT has 1 observations and 2 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: DATA WORK.OUTPUT0
+
+
+NOTE: There were 2 observations read from the data set WORK.FREQ.
+      WHERE (sex not = .) and (hiv=.);
+NOTE: The data set WORK.OUTPUT0 has 2 observations and 2 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: DATA WORK.OUTPUT1
+
+
+NOTE: There were 2 observations read from the data set WORK.FREQ.
+      WHERE (sex not = .) and (hiv=(1-1));
+NOTE: The data set WORK.OUTPUT1 has 2 observations and 2 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: DATA WORK.OUTPUT2
+
+
+NOTE: There were 2 observations read from the data set WORK.FREQ.
+      WHERE (sex not = .) and (hiv=(2-1));
+NOTE: The data set WORK.OUTPUT2 has 2 observations and 2 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: DATA WORK.OUTPUT
+
+NOTE: MERGE statement used without BY variables. Performing positional merge (row 1 with row 1, etc.).
+
+NOTE: There were 2 observations read from the data set WORK.OUTPUT0.
+NOTE: There were 2 observations read from the data set WORK.OUTPUT1.
+NOTE: There were 2 observations read from the data set WORK.OUTPUT2.
+NOTE: The data set WORK.OUTPUT has 2 observations and 4 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: DATA WORK.OUTPUT
+
+
+NOTE: There were 1 observations read from the data set WORK.OUT.
+NOTE: There were 2 observations read from the data set WORK.OUTPUT.
+NOTE: The data set WORK.OUTPUT has 3 observations and 5 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: DATA WORK.FREQTAB
+
+
+NOTE: There were 2 observations read from the data set WORK.FREQTAB.
+NOTE: There were 3 observations read from the data set WORK.OUTPUT.
+NOTE: The data set WORK.FREQTAB has 5 observations and 5 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: ODS OUTPUT: CROSSTABFREQS -> WORK.FREQ
+NOTE: ODS OUTPUT: CHISQ -> WORK.CHISQ
+NOTE: PROC FREQ
+NOTE: PROC FREQ statement used.
+NOTE: DATA WORK.OUT
+
+NOTE: Variable smoke is uninitialized.
+
+NOTE: There were 1 observations read from the data set WORK.CHISQ.
+      WHERE statistic='Chi-Square';
+NOTE: The data set WORK.OUT has 1 observations and 2 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: DATA WORK.OUTPUT0
+
+
+NOTE: There were 2 observations read from the data set WORK.FREQ.
+      WHERE (smoke not = .) and (hiv=.);
+NOTE: The data set WORK.OUTPUT0 has 2 observations and 2 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: DATA WORK.OUTPUT1
+
+
+NOTE: There were 2 observations read from the data set WORK.FREQ.
+      WHERE (smoke not = .) and (hiv=(1-1));
+NOTE: The data set WORK.OUTPUT1 has 2 observations and 2 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: DATA WORK.OUTPUT2
+
+
+NOTE: There were 2 observations read from the data set WORK.FREQ.
+      WHERE (smoke not = .) and (hiv=(2-1));
+NOTE: The data set WORK.OUTPUT2 has 2 observations and 2 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: DATA WORK.OUTPUT
+
+NOTE: MERGE statement used without BY variables. Performing positional merge (row 1 with row 1, etc.).
+
+NOTE: There were 2 observations read from the data set WORK.OUTPUT0.
+NOTE: There were 2 observations read from the data set WORK.OUTPUT1.
+NOTE: There were 2 observations read from the data set WORK.OUTPUT2.
+NOTE: The data set WORK.OUTPUT has 2 observations and 4 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: DATA WORK.OUTPUT
+
+
+NOTE: There were 1 observations read from the data set WORK.OUT.
+NOTE: There were 2 observations read from the data set WORK.OUTPUT.
+NOTE: The data set WORK.OUTPUT has 3 observations and 5 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: DATA WORK.FREQTAB
+
+
+NOTE: There were 5 observations read from the data set WORK.FREQTAB.
+NOTE: There were 3 observations read from the data set WORK.OUTPUT.
+NOTE: The data set WORK.FREQTAB has 8 observations and 5 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+230        proc print data=freqtab; run;
+NOTE: PROC PRINT data=WORK.FREQTAB
+
+NOTE: PROC PRINT completed: 8 observations printed, 5 variables
+
+NOTE: There were 8 observations read from the data set WORK.FREQTAB.
+NOTE: PROC PRINT elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+231        %outputnum(cohort,2,hiv,age,numtab);
+NOTE: DATA WORK.NUMTAB
+
+
+NOTE: The data set WORK.NUMTAB has 1 observations and 0 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: DATA WORK.OUT
+
+
+NOTE: The data set WORK.OUT has 1 observations and 0 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: ODS OUTPUT: SUMMARY -> WORK.TAB1_0
+NOTE: PROC MEANS
+NOTE: PROC MEANS statement used.
+NOTE: DATA WORK.OUTPUT0
+
+
+NOTE: There were 2 observations read from the data set WORK.TAB1_0.
+NOTE: The data set WORK.OUTPUT0 has 2 observations and 2 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: ODS OUTPUT: SUMMARY -> WORK.TAB1_0
+NOTE: PROC MEANS
+NOTE: PROC MEANS statement used.
+NOTE: DATA WORK.OUTPUT1
+
+NOTE: Variable msd is uninitialized.
+
+NOTE: There were 2 observations read from the data set WORK.TAB1_0.
+NOTE: The data set WORK.OUTPUT1 has 2 observations and 2 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: ODS OUTPUT: SUMMARY -> WORK.TAB1_0
+NOTE: PROC MEANS
+NOTE: PROC MEANS statement used.
+NOTE: DATA WORK.OUTPUT2
+
+NOTE: Variable msd is uninitialized.
+
+NOTE: There were 2 observations read from the data set WORK.TAB1_0.
+NOTE: The data set WORK.OUTPUT2 has 2 observations and 2 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: DATA WORK.OUTPUT
+
+NOTE: MERGE statement used without BY variables. Performing positional merge (row 1 with row 1, etc.).
+
+NOTE: There were 2 observations read from the data set WORK.OUTPUT0.
+NOTE: There were 2 observations read from the data set WORK.OUTPUT1.
+NOTE: There were 2 observations read from the data set WORK.OUTPUT2.
+NOTE: The data set WORK.OUTPUT has 2 observations and 4 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: DATA WORK.OUTPUT
+
+NOTE: Variable sex is uninitialized.
+
+NOTE: There were 1 observations read from the data set WORK.OUT.
+NOTE: There were 2 observations read from the data set WORK.OUTPUT.
+NOTE: The data set WORK.OUTPUT has 3 observations and 6 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+WARNING: dataset schema sidecar '/tmp/work/r_dea4afb9bb0042c0bba09cf91f15f428/work/84f55fbf-a188-45f1-83d4-bc70fe33feff/_mrgupd_stream_6301_31.csv.meta' disagrees with the header of '/tmp/work/r_dea4afb9bb0042c0bba09cf91f15f428/work/84f55fbf-a188-45f1-83d4-bc70fe33feff/_mrgupd_stream_6301_31.csv': the sidecar records 0 variable(s) [] and the file has 1 column(s) [_]. Using the file's header — the data is authoritative — and ignoring the sidecar, so recorded types, formats and labels are not applied to this read. The sidecar is stale; rewrite the data set to refresh it.
+NOTE: DATA WORK.NUMTAB
+
+
+NOTE: There were 1 observations read from the data set WORK.NUMTAB.
+NOTE: There were 3 observations read from the data set WORK.OUTPUT.
+NOTE: The data set WORK.NUMTAB has 3 observations and 4 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+WARNING: dataset schema sidecar '/tmp/work/r_dea4afb9bb0042c0bba09cf91f15f428/work/84f55fbf-a188-45f1-83d4-bc70fe33feff/_mrgupd_stream_6301_33.csv.meta' disagrees with the header of '/tmp/work/r_dea4afb9bb0042c0bba09cf91f15f428/work/84f55fbf-a188-45f1-83d4-bc70fe33feff/_mrgupd_stream_6301_33.csv': the sidecar records 0 variable(s) [] and the file has 1 column(s) [_]. Using the file's header — the data is authoritative — and ignoring the sidecar, so recorded types, formats and labels are not applied to this read. The sidecar is stale; rewrite the data set to refresh it.
+NOTE: DATA WORK.OUT
+
+
+NOTE: The data set WORK.OUT has 1 observations and 0 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: ODS OUTPUT: SUMMARY -> WORK.TAB1_0
+NOTE: PROC MEANS
+NOTE: PROC MEANS statement used.
+NOTE: DATA WORK.OUTPUT0
+
+
+NOTE: There were 2 observations read from the data set WORK.TAB1_0.
+NOTE: The data set WORK.OUTPUT0 has 2 observations and 2 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: ODS OUTPUT: SUMMARY -> WORK.TAB1_0
+NOTE: PROC MEANS
+NOTE: PROC MEANS statement used.
+NOTE: DATA WORK.OUTPUT1
+
+NOTE: Variable msd is uninitialized.
+
+NOTE: There were 2 observations read from the data set WORK.TAB1_0.
+NOTE: The data set WORK.OUTPUT1 has 2 observations and 2 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: ODS OUTPUT: SUMMARY -> WORK.TAB1_0
+NOTE: PROC MEANS
+NOTE: PROC MEANS statement used.
+NOTE: DATA WORK.OUTPUT2
+
+NOTE: Variable msd is uninitialized.
+
+NOTE: There were 2 observations read from the data set WORK.TAB1_0.
+NOTE: The data set WORK.OUTPUT2 has 2 observations and 2 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: DATA WORK.OUTPUT
+
+NOTE: MERGE statement used without BY variables. Performing positional merge (row 1 with row 1, etc.).
+
+NOTE: There were 2 observations read from the data set WORK.OUTPUT0.
+NOTE: There were 2 observations read from the data set WORK.OUTPUT1.
+NOTE: There were 2 observations read from the data set WORK.OUTPUT2.
+NOTE: The data set WORK.OUTPUT has 2 observations and 4 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: DATA WORK.OUTPUT
+
+NOTE: Variable smoke is uninitialized.
+
+NOTE: There were 1 observations read from the data set WORK.OUT.
+NOTE: There were 2 observations read from the data set WORK.OUTPUT.
+NOTE: The data set WORK.OUTPUT has 3 observations and 6 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+WARNING: dataset schema sidecar '/tmp/work/r_dea4afb9bb0042c0bba09cf91f15f428/work/84f55fbf-a188-45f1-83d4-bc70fe33feff/_mrgupd_stream_6301_41.csv.meta' disagrees with the header of '/tmp/work/r_dea4afb9bb0042c0bba09cf91f15f428/work/84f55fbf-a188-45f1-83d4-bc70fe33feff/_mrgupd_stream_6301_41.csv': the sidecar records 0 variable(s) [] and the file has 1 column(s) [_]. Using the file's header — the data is authoritative — and ignoring the sidecar, so recorded types, formats and labels are not applied to this read. The sidecar is stale; rewrite the data set to refresh it.
+NOTE: DATA WORK.NUMTAB
+
+
+NOTE: There were 3 observations read from the data set WORK.NUMTAB.
+NOTE: There were 3 observations read from the data set WORK.OUTPUT.
+NOTE: The data set WORK.NUMTAB has 6 observations and 4 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+232        proc print data=numtab; run;
+NOTE: PROC PRINT data=WORK.NUMTAB
+
+NOTE: PROC PRINT completed: 6 observations printed, 4 variables
+
+NOTE: There were 6 observations read from the data set WORK.NUMTAB.
+NOTE: PROC PRINT elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
